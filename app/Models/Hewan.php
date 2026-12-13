@@ -18,8 +18,22 @@ class Hewan extends Model
     /** URL gambar; jika kosong tampilkan placeholder SVG bertema sesuai jenis (tanpa internet). */
     public function getGambarUrlAttribute(): string
     {
-        if ($this->gambar) {
-            return asset('storage/' . $this->gambar);
+        $gambar = $this->gambar;
+
+        if ($gambar) {
+            if (
+                str_starts_with($gambar, 'data:') ||
+                str_starts_with($gambar, 'http://') ||
+                str_starts_with($gambar, 'https://')
+            ) {
+                return $gambar;
+            }
+
+            if (str_starts_with($gambar, 'uploads/')) {
+                return asset($gambar);
+            }
+
+            return asset('storage/' . ltrim($gambar, '/'));
         }
 
         $themes = [

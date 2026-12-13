@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Hewan;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
@@ -39,9 +40,43 @@ class HewanController extends Controller
     private function attributes(): array
     {
         return [
-            'gambar' => 'Gambar', 'nama_hewan' => 'Nama Hewan', 'jenis' => 'Jenis',
-            'usia' => 'Usia', 'pemilik' => 'Pemilik', 'ras_spesies' => 'Ras/Spesies',
+            'gambar' => 'Gambar',
+            'nama_hewan' => 'Nama Hewan',
+            'jenis' => 'Jenis',
+            'usia' => 'Usia',
+            'pemilik' => 'Pemilik',
+            'ras_spesies' => 'Ras/Spesies',
         ];
+    }
+
+    private function uploadToPublic(Request $request): string
+    {
+        $folder = public_path('uploads/hewan');
+        if (!File::exists($folder)) {
+            File::makeDirectory($folder, 0755, true);
+        }
+
+        $file = $request->file('gambar');
+        $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+        $file->move($folder, $filename);
+
+        return 'uploads/hewan/' . $filename;
+    }
+
+    private function deleteOldImage(?string $path): void
+    {
+        if (!$path) {
+            return;
+        }
+
+        if (str_starts_with($path, 'uploads/')) {
+            $fullPath = public_path($path);
+            if (File::exists($fullPath)) {
+                File::delete($fullPath);
+            }
+        } else {
+            Storage::disk('public')->delete($path);
+        }
     }
 
     public function index()
@@ -58,7 +93,7 @@ class HewanController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate($this->rules(true), $this->messages(), $this->attributes());
-        $data['gambar'] = $request->file('gambar')->store('hewan', 'public');
+        $data['gambar'] = $this->uploadToPublic($request);
 
         Hewan::create($data);
 
@@ -80,10 +115,8 @@ class HewanController extends Controller
         $data = $request->validate($this->rules(false), $this->messages(), $this->attributes());
 
         if ($request->hasFile('gambar')) {
-            if ($hewan->gambar) {
-                Storage::disk('public')->delete($hewan->gambar);
-            }
-            $data['gambar'] = $request->file('gambar')->store('hewan', 'public');
+            $this->deleteOldImage($hewan->gambar);
+            $data['gambar'] = $this->uploadToPublic($request);
         } else {
             unset($data['gambar']);
         }
@@ -95,9 +128,7 @@ class HewanController extends Controller
 
     public function destroy(Hewan $hewan)
     {
-        if ($hewan->gambar) {
-            Storage::disk('public')->delete($hewan->gambar);
-        }
+        $this->deleteOldImage($hewan->gambar);
         $hewan->delete();
 
         return redirect()->route('hewan.index')->with('success', 'Data hewan berhasil dihapus.');
